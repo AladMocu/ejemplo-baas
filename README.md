@@ -1,16 +1,32 @@
-# React + Vite
+# POSTGRES
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+```sql
+create extension if not exists pgcrypto;
 
-Currently, two official plugins are available:
+create table if not exists public.usuarios (
+  id uuid primary key default gen_random_uuid(),
+  email text unique not null,
+  nombre text not null,
+  fecha_creacion timestamptz not null default now()
+);
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+alter table public.usuarios enable row level security;
 
-## React Compiler
+-- Add a user_id that ties rows to the signed-in user
+alter table public.usuarios
+add column if not exists user_id uuid not null default auth.uid()
+references auth.users(id) on delete cascade;
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+create index if not exists usuarios_email_idx on public.usuarios (email);
+create index if not exists usuarios_user_id_idx on public.usuarios(user_id);
 
-## Expanding the ESLint configuration
+create policy "Users can update their own row"
+on public.usuarios for update to authenticated
+using (user_id = auth.uid())
+with check (user_id = auth.uid());
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+create policy "Users can delete their own row"
+on public.usuarios for delete to authenticated
+using (user_id = auth.uid());
+
+```
